@@ -1,0 +1,51 @@
+{
+  "edition_id": "solar-guyu-2026-v1",
+  "solar_term": "谷雨",
+  "version": 1,
+  "menu_size": 10,
+  "cuisine_min_gap": 2,
+  "off_season_floor": 0.42,
+  "decay_multiplier": 1.0,
+  "pantry_exposure_limit": 2,
+  "pantry_window_hours": 48,
+  "temperature": 1.15,
+  "abstention_min_prob": 0.28,
+  "abstention_min_margin": 0.08,
+  "in_season_ingredients": [
+    "春笋",
+    "香椿",
+    "荠菜",
+    "蚕豆",
+    "河虾",
+    "春韭",
+    "芦笋",
+    "蒜薹",
+    "豌豆",
+    "鲥鱼",
+    "莴笋",
+    "花蛤"
+  ],
+  "cuisine_weights": {
+    "川菜": 0.22,
+    "粤菜": 0.24,
+    "鲁菜": 0.14,
+    "淮扬菜": 0.18,
+    "湘菜": 0.10,
+    "家常菜": 0.12
+  },
+  "channel_fusion_weights": {
+    "editorial_solar": 0.34,
+    "collaborative_cook": 0.28,
+    "pantry_match": 0.22,
+    "trending_home": 0.16
+  },
+  "ingredient_half_life_hours": {
+    "seafood": 12.0,
+    "leafy_green": 18.0,
+    "spring_shoot": 28.0,
+    "poultry_meat": 36.0,
+    "tofu_egg": 48.0,
+    "root_veg": 96.0,
+    "dry_pantry": 720.0
+  }
+}

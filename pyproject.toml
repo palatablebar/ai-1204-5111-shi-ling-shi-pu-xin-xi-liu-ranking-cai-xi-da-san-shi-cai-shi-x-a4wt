@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cookbook-feed-rank"
+version = "0.1.0"
+description = "时令食谱信息流精排与菜系打散食材时效重排服务（纯 Python 3.11 标准库）"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+cookbook-feed-rank = "cookbook_feed_rank.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

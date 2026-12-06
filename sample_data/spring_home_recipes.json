@@ -1,0 +1,343 @@
+{
+  "request_id": "req-guyu-dinner-001",
+  "household_id": "hh-suzhou-402",
+  "solar_term": "谷雨",
+  "requested_at_hour": 17.5,
+  "allergens": ["花生", "芒果"],
+  "recent_exposures": [
+    {"ingredient": "猪肉", "hours_ago": 8.0, "recipe_id": "rcp-prev-01", "impression_count": 2},
+    {"ingredient": "猪肉", "hours_ago": 26.0, "recipe_id": "rcp-prev-02", "impression_count": 1},
+    {"ingredient": "鸡蛋", "hours_ago": 14.0, "recipe_id": "rcp-prev-03", "impression_count": 1},
+    {"ingredient": "河虾", "hours_ago": 60.0, "recipe_id": "rcp-prev-04", "impression_count": 1}
+  ],
+  "candidates": [
+    {
+      "recipe_id": "rcp-hy-01",
+      "title": "油焖春笋河虾仁",
+      "cuisine": "淮扬菜",
+      "recall_channel": "editorial_solar",
+      "channel_raw_score": 92.5,
+      "prep_minutes": 25,
+      "difficulty": 2,
+      "hist_save_rate": 0.41,
+      "hist_cook_rate": 0.34,
+      "hist_finish_rate": 0.86,
+      "pantry_overlap": 0.78,
+      "editorial_seasonal_pin": true,
+      "primary_ingredient": "春笋",
+      "ingredients": [
+        {"name": "春笋", "category": "spring_shoot", "age_hours": 10.0, "shelf_life_hours": 72.0, "grams": 280.0, "weight": 0.55},
+        {"name": "河虾", "category": "seafood", "age_hours": 4.0, "shelf_life_hours": 24.0, "grams": 180.0, "weight": 0.35},
+        {"name": "生抽", "category": "dry_pantry", "age_hours": 120.0, "shelf_life_hours": 2400.0, "grams": 20.0, "weight": 0.10}
+      ],
+      "step_tokens": ["剥壳挑线", "春笋切滚刀焯水", "大火爆炒焖汁", "收汁装盘"]
+    },
+    {
+      "recipe_id": "rcp-gd-01",
+      "title": "蒜蓉粉丝蒸花蛤",
+      "cuisine": "粤菜",
+      "recall_channel": "editorial_solar",
+      "channel_raw_score": 88.0,
+      "prep_minutes": 18,
+      "difficulty": 1,
+      "hist_save_rate": 0.46,
+      "hist_cook_rate": 0.42,
+      "hist_finish_rate": 0.91,
+      "pantry_overlap": 0.82,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "花蛤",
+      "ingredients": [
+        {"name": "花蛤", "category": "seafood", "age_hours": 3.0, "shelf_life_hours": 20.0, "grams": 400.0, "weight": 0.65},
+        {"name": "龙口粉丝", "category": "dry_pantry", "age_hours": 240.0, "shelf_life_hours": 4000.0, "grams": 60.0, "weight": 0.25},
+        {"name": "蒜末", "category": "root_veg", "age_hours": 36.0, "shelf_life_hours": 300.0, "grams": 30.0, "weight": 0.10}
+      ],
+      "step_tokens": ["吐沙洗净", "泡发粉丝铺底", "淋金银蒜", "上汽蒸六分钟"]
+    },
+    {
+      "recipe_id": "rcp-sc-01",
+      "title": "回锅蒜薹五花肉",
+      "cuisine": "川菜",
+      "recall_channel": "collaborative_cook",
+      "channel_raw_score": 0.89,
+      "prep_minutes": 28,
+      "difficulty": 2,
+      "hist_save_rate": 0.44,
+      "hist_cook_rate": 0.38,
+      "hist_finish_rate": 0.84,
+      "pantry_overlap": 0.90,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "猪肉",
+      "ingredients": [
+        {"name": "猪肉", "category": "poultry_meat", "age_hours": 14.0, "shelf_life_hours": 48.0, "grams": 260.0, "weight": 0.50},
+        {"name": "蒜薹", "category": "leafy_green", "age_hours": 12.0, "shelf_life_hours": 60.0, "grams": 200.0, "weight": 0.40},
+        {"name": "郫县豆瓣", "category": "dry_pantry", "age_hours": 300.0, "shelf_life_hours": 4000.0, "grams": 25.0, "weight": 0.10}
+      ],
+      "step_tokens": ["五花肉煮至七成熟切片", "煸出灯盏窝", "下豆瓣炒红油", "入蒜薹断生出锅"]
+    },
+    {
+      "recipe_id": "rcp-sc-02",
+      "title": "麻婆嫩豆腐配豌豆尖",
+      "cuisine": "川菜",
+      "recall_channel": "pantry_match",
+      "channel_raw_score": 8.6,
+      "prep_minutes": 16,
+      "difficulty": 1,
+      "hist_save_rate": 0.39,
+      "hist_cook_rate": 0.45,
+      "hist_finish_rate": 0.90,
+      "pantry_overlap": 0.92,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "豆腐",
+      "ingredients": [
+        {"name": "嫩豆腐", "category": "tofu_egg", "age_hours": 8.0, "shelf_life_hours": 48.0, "grams": 350.0, "weight": 0.60},
+        {"name": "豌豆", "category": "leafy_green", "age_hours": 9.0, "shelf_life_hours": 42.0, "grams": 100.0, "weight": 0.30},
+        {"name": "花椒粉", "category": "dry_pantry", "age_hours": 180.0, "shelf_life_hours": 3600.0, "grams": 5.0, "weight": 0.10}
+      ],
+      "step_tokens": ["豆腐盐水焯烫", "炒香豆瓣豆豉", "三次勾芡", "撒青蒜与花椒面"]
+    },
+    {
+      "recipe_id": "rcp-gd-02",
+      "title": "白灼鲜芦笋淋蚝油",
+      "cuisine": "粤菜",
+      "recall_channel": "pantry_match",
+      "channel_raw_score": 7.9,
+      "prep_minutes": 12,
+      "difficulty": 1,
+      "hist_save_rate": 0.37,
+      "hist_cook_rate": 0.44,
+      "hist_finish_rate": 0.93,
+      "pantry_overlap": 0.85,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "芦笋",
+      "ingredients": [
+        {"name": "芦笋", "category": "spring_shoot", "age_hours": 8.0, "shelf_life_hours": 60.0, "grams": 260.0, "weight": 0.80},
+        {"name": "蚝油", "category": "dry_pantry", "age_hours": 150.0, "shelf_life_hours": 2400.0, "grams": 18.0, "weight": 0.20}
+      ],
+      "step_tokens": ["刮去老根", "沸水滴油焯烫两分钟", "冰水过凉", "淋热油蒸鱼豉油"]
+    },
+    {
+      "recipe_id": "rcp-sd-01",
+      "title": "葱烧海参配春笋片",
+      "cuisine": "鲁菜",
+      "recall_channel": "editorial_solar",
+      "channel_raw_score": 84.0,
+      "prep_minutes": 35,
+      "difficulty": 3,
+      "hist_save_rate": 0.48,
+      "hist_cook_rate": 0.27,
+      "hist_finish_rate": 0.78,
+      "pantry_overlap": 0.62,
+      "editorial_seasonal_pin": true,
+      "primary_ingredient": "春笋",
+      "ingredients": [
+        {"name": "水发海参", "category": "seafood", "age_hours": 7.0, "shelf_life_hours": 36.0, "grams": 200.0, "weight": 0.45},
+        {"name": "春笋", "category": "spring_shoot", "age_hours": 12.0, "shelf_life_hours": 72.0, "grams": 150.0, "weight": 0.35},
+        {"name": "章丘大葱", "category": "root_veg", "age_hours": 24.0, "shelf_life_hours": 200.0, "grams": 90.0, "weight": 0.20}
+      ],
+      "step_tokens": ["炸制金黄葱油", "高汤煨入底味", "勾琉璃芡", "淋葱油提香"]
+    },
+    {
+      "recipe_id": "rcp-hy-02",
+      "title": "荠菜蚕豆清炒百合",
+      "cuisine": "淮扬菜",
+      "recall_channel": "collaborative_cook",
+      "channel_raw_score": 0.83,
+      "prep_minutes": 15,
+      "difficulty": 1,
+      "hist_save_rate": 0.42,
+      "hist_cook_rate": 0.39,
+      "hist_finish_rate": 0.89,
+      "pantry_overlap": 0.76,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "蚕豆",
+      "ingredients": [
+        {"name": "蚕豆", "category": "spring_shoot", "age_hours": 6.0, "shelf_life_hours": 48.0, "grams": 220.0, "weight": 0.50},
+        {"name": "荠菜", "category": "leafy_green", "age_hours": 7.0, "shelf_life_hours": 30.0, "grams": 140.0, "weight": 0.35},
+        {"name": "鲜百合", "category": "root_veg", "age_hours": 20.0, "shelf_life_hours": 120.0, "grams": 80.0, "weight": 0.15}
+      ],
+      "step_tokens": ["剥豆去皮", "荠菜汆水挤干切碎", "旺火滑炒", "薄盐勾米汤芡"]
+    },
+    {
+      "recipe_id": "rcp-hn-01",
+      "title": "擂椒春韭炒鲜鸡胗",
+      "cuisine": "湘菜",
+      "recall_channel": "trending_home",
+      "channel_raw_score": 410.0,
+      "prep_minutes": 20,
+      "difficulty": 2,
+      "hist_save_rate": 0.40,
+      "hist_cook_rate": 0.36,
+      "hist_finish_rate": 0.85,
+      "pantry_overlap": 0.74,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "春韭",
+      "ingredients": [
+        {"name": "春韭", "category": "leafy_green", "age_hours": 5.0, "shelf_life_hours": 36.0, "grams": 160.0, "weight": 0.45},
+        {"name": "鸡胗", "category": "poultry_meat", "age_hours": 10.0, "shelf_life_hours": 48.0, "grams": 240.0, "weight": 0.45},
+        {"name": "螺丝椒", "category": "leafy_green", "age_hours": 14.0, "shelf_life_hours": 72.0, "grams": 80.0, "weight": 0.10}
+      ],
+      "step_tokens": ["鸡胗改花刀腌渍", "青椒干焙擂碎", "猛火爆炒鸡胗", "撒韭菜段十秒起锅"]
+    },
+    {
+      "recipe_id": "rcp-hm-01",
+      "title": "香椿摊土鸡蛋",
+      "cuisine": "家常菜",
+      "recall_channel": "trending_home",
+      "channel_raw_score": 520.0,
+      "prep_minutes": 10,
+      "difficulty": 1,
+      "hist_save_rate": 0.47,
+      "hist_cook_rate": 0.51,
+      "hist_finish_rate": 0.95,
+      "pantry_overlap": 0.94,
+      "editorial_seasonal_pin": true,
+      "primary_ingredient": "香椿",
+      "ingredients": [
+        {"name": "香椿", "category": "leafy_green", "age_hours": 6.0, "shelf_life_hours": 30.0, "grams": 100.0, "weight": 0.55},
+        {"name": "鸡蛋", "category": "tofu_egg", "age_hours": 24.0, "shelf_life_hours": 240.0, "grams": 200.0, "weight": 0.45}
+      ],
+      "step_tokens": ["香椿焯水去亚硝酸盐", "切碎拌入蛋液", "中火双面煎至金黄"]
+    },
+    {
+      "recipe_id": "rcp-sd-02",
+      "title": "清炖莴笋丸子汤",
+      "cuisine": "鲁菜",
+      "recall_channel": "collaborative_cook",
+      "channel_raw_score": 0.77,
+      "prep_minutes": 26,
+      "difficulty": 2,
+      "hist_save_rate": 0.35,
+      "hist_cook_rate": 0.33,
+      "hist_finish_rate": 0.87,
+      "pantry_overlap": 0.80,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "莴笋",
+      "ingredients": [
+        {"name": "莴笋", "category": "spring_shoot", "age_hours": 11.0, "shelf_life_hours": 72.0, "grams": 280.0, "weight": 0.55},
+        {"name": "猪肉", "category": "poultry_meat", "age_hours": 16.0, "shelf_life_hours": 48.0, "grams": 160.0, "weight": 0.45}
+      ],
+      "step_tokens": ["肉馅摔打上劲", "冷水下丸子撇沫", "下莴笋片滚煮五分钟"]
+    },
+    {
+      "recipe_id": "rcp-gd-03",
+      "title": "清蒸谷雨鲜鲥鱼",
+      "cuisine": "粤菜",
+      "recall_channel": "editorial_solar",
+      "channel_raw_score": 90.0,
+      "prep_minutes": 22,
+      "difficulty": 2,
+      "hist_save_rate": 0.45,
+      "hist_cook_rate": 0.31,
+      "hist_finish_rate": 0.83,
+      "pantry_overlap": 0.68,
+      "editorial_seasonal_pin": true,
+      "primary_ingredient": "鲥鱼",
+      "ingredients": [
+        {"name": "鲥鱼", "category": "seafood", "age_hours": 4.5, "shelf_life_hours": 24.0, "grams": 550.0, "weight": 0.80},
+        {"name": "生姜", "category": "root_veg", "age_hours": 48.0, "shelf_life_hours": 360.0, "grams": 25.0, "weight": 0.20}
+      ],
+      "step_tokens": ["保留鱼鳞去内脏", "铺姜葱料酒", "旺火蒸九分钟", "浇豉油热油"]
+    },
+    {
+      "recipe_id": "rcp-sc-03",
+      "title": "水煮嫩牛肉配莴笋条",
+      "cuisine": "川菜",
+      "recall_channel": "trending_home",
+      "channel_raw_score": 470.0,
+      "prep_minutes": 24,
+      "difficulty": 2,
+      "hist_save_rate": 0.43,
+      "hist_cook_rate": 0.37,
+      "hist_finish_rate": 0.82,
+      "pantry_overlap": 0.72,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "牛肉",
+      "ingredients": [
+        {"name": "牛里脊", "category": "poultry_meat", "age_hours": 9.0, "shelf_life_hours": 48.0, "grams": 280.0, "weight": 0.60},
+        {"name": "莴笋", "category": "spring_shoot", "age_hours": 10.0, "shelf_life_hours": 72.0, "grams": 200.0, "weight": 0.40}
+      ],
+      "step_tokens": ["牛肉逆纹切片抓匀蛋清", "炒香底料煮莴笋垫底", "滑散肉片", "热油激香干辣椒"]
+    },
+    {
+      "recipe_id": "rcp-hy-03",
+      "title": "腌笃鲜砂锅煲",
+      "cuisine": "淮扬菜",
+      "recall_channel": "pantry_match",
+      "channel_raw_score": 8.4,
+      "prep_minutes": 45,
+      "difficulty": 2,
+      "hist_save_rate": 0.50,
+      "hist_cook_rate": 0.35,
+      "hist_finish_rate": 0.88,
+      "pantry_overlap": 0.70,
+      "editorial_seasonal_pin": true,
+      "primary_ingredient": "春笋",
+      "ingredients": [
+        {"name": "春笋", "category": "spring_shoot", "age_hours": 9.0, "shelf_life_hours": 72.0, "grams": 320.0, "weight": 0.45},
+        {"name": "咸肉", "category": "poultry_meat", "age_hours": 40.0, "shelf_life_hours": 360.0, "grams": 160.0, "weight": 0.30},
+        {"name": "百叶结", "category": "tofu_egg", "age_hours": 12.0, "shelf_life_hours": 60.0, "grams": 120.0, "weight": 0.25}
+      ],
+      "step_tokens": ["鲜咸肉焯水去腥", "砂锅炖至汤色奶白", "入春笋百叶结小火慢笃"]
+    },
+    {
+      "recipe_id": "rcp-hm-02",
+      "title": "冬瓜薏米老鸭汤",
+      "cuisine": "家常菜",
+      "recall_channel": "collaborative_cook",
+      "channel_raw_score": 0.66,
+      "prep_minutes": 50,
+      "difficulty": 2,
+      "hist_save_rate": 0.33,
+      "hist_cook_rate": 0.28,
+      "hist_finish_rate": 0.81,
+      "pantry_overlap": 0.64,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "冬瓜",
+      "ingredients": [
+        {"name": "冬瓜", "category": "root_veg", "age_hours": 80.0, "shelf_life_hours": 240.0, "grams": 350.0, "weight": 0.55},
+        {"name": "老鸭", "category": "poultry_meat", "age_hours": 26.0, "shelf_life_hours": 48.0, "grams": 420.0, "weight": 0.45}
+      ],
+      "step_tokens": ["鸭块冷水焯透", "薏米干炒去寒", "砂锅慢煨一小时", "最后下冬瓜焖熟"]
+    },
+    {
+      "recipe_id": "rcp-hn-02",
+      "title": "小炒黄牛肉配蒜薹",
+      "cuisine": "湘菜",
+      "recall_channel": "pantry_match",
+      "channel_raw_score": 8.1,
+      "prep_minutes": 14,
+      "difficulty": 2,
+      "hist_save_rate": 0.44,
+      "hist_cook_rate": 0.40,
+      "hist_finish_rate": 0.86,
+      "pantry_overlap": 0.77,
+      "editorial_seasonal_pin": false,
+      "primary_ingredient": "蒜薹",
+      "ingredients": [
+        {"name": "黄牛肉", "category": "poultry_meat", "age_hours": 8.0, "shelf_life_hours": 48.0, "grams": 260.0, "weight": 0.55},
+        {"name": "蒜薹", "category": "leafy_green", "age_hours": 7.0, "shelf_life_hours": 60.0, "grams": 180.0, "weight": 0.45}
+      ],
+      "step_tokens": ["牛肉薄切上浆", "小米辣野山椒爆锅", "滑炒三十秒出锅"]
+    },
+    {
+      "recipe_id": "rcp-sc-04",
+      "title": "宫保花生鸡丁",
+      "cuisine": "川菜",
+      "recall_channel": "trending_home",
+      "channel_raw_score": 610.0,
+      "prep_minutes": 18,
+      "difficulty": 2,
+      "hist_save_rate": 0.49,
+      "hist_cook_rate": 0.43,
+      "hist_finish_rate": 0.88,
+      "pantry_overlap": 0.86,
+      "editorial_seasonal_pin": true,
+      "primary_ingredient": "花生",
+      "ingredients": [
+        {"name": "鸡腿肉", "category": "poultry_meat", "age_hours": 10.0, "shelf_life_hours": 48.0, "grams": 280.0, "weight": 0.65},
+        {"name": "花生", "category": "dry_pantry", "age_hours": 100.0, "shelf_life_hours": 2400.0, "grams": 60.0, "weight": 0.35}
+      ],
+      "step_tokens": ["鸡丁浆渍", "调荔枝口碗汁", "滑炒入味后拌脆花生"]
+    }
+  ]
+}
