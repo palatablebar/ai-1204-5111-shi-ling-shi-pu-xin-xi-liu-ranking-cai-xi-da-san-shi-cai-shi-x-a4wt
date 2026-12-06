@@ -110,6 +110,7 @@ class CookbookRankRuntime:
             seasonal_batch=seasonal_batch,
             fatigue_batch=fatigue_batch,
             ranked_menu=ranked_menu,
+            signal_batch=signal_batch,
         )
         audit_record = (
             self.audit_service.audit_and_persist(audit_inputs)
@@ -127,7 +128,9 @@ class CookbookRankRuntime:
                 "duplicate_ids_dropped": list(signal_batch.duplicate_ids_dropped),
                 "empty_fallback_used": signal_batch.empty_fallback_used,
                 "degraded_count": signal_batch.degraded_count,
+                "distinct_dish_count": signal_batch.dish_identity.dish_count,
             },
+            "dish_identity": signal_batch.dish_identity.to_dict(),
             "calibration_metrics": intent_batch.metrics.to_dict(),
             "quota_plan": quota_plan.to_dict(),
             "fatigue_summary": {

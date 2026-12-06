@@ -62,6 +62,14 @@ M2 cook_intent_model│   │
 4. `hard_block_isolation`: 任何触发 `ALLERGEN_HARD_BLOCK` 或 `EXPIRED_INGREDIENT_BLOCK` 的食谱严禁出现在终排菜单中。
 5. `recipe_deduplication`: 终排菜单内 `recipe_id` 唯一无重复。
 6. `numeric_finiteness`: 终排菜单所有分值与乘子均为有限实数，无 `NaN` / `Infinity`。
+7. `dish_single_seat`: 终排菜单内同一 `dish_key` 只占一席；同菜多路召回副本不得各自占位。
+8. `dish_merge_reconciliation`: M1 折叠的同菜来源副本与 M4 `dish_merges` 台账一一对账，既不漏登也不作为独立席位复活。
+
+### 2.4 同菜识别规则（M1 `dish_identity`）
+
+- 判定证据为**标题 + 食材集合的联合证据**：主料相同不足以并菜；标题差一字（`油焖春笋` vs `油焖笋`）需食材重合度达标才并。
+- 阈值偏保守，取“宁漏并、不误并”：仅编号差异（`菜单1` vs `菜单2`）直接判为不同菜；无法给出联合证据时保留为不同菜。
+- 阈值映射随请求以 `dish_identity.policy` 输出，便于审计对账。
 
 ## 3. CLI 与 HTTP 接口清单
 

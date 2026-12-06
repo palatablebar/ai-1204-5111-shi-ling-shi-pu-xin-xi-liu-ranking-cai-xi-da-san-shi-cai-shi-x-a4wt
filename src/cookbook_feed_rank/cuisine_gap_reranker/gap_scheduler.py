@@ -14,6 +14,7 @@ from cookbook_feed_rank.season_fresh_decay.contracts import SeasonalDecayBatchRe
 
 from .contracts import (
     ChannelCalibrationStats,
+    DishSeatMergeRecord,
     GapRelaxationEvent,
     RankedMenuItem,
     RankedMenuResult,
@@ -35,27 +36,77 @@ class _ScoredCandidate:
     fused_score: float
     abstained: bool
     fatigue_rule: str
+    dish_key: str = ""
+    cookability: float = 0.0
+
+    @property
+    def seat_quality_key(self) -> tuple[float, float, str, str]:
+        """Representative choice = fusion quality first, cookability second.
+
+        Arrival order and recipe numbering never decide the kept copy; only a fully tied
+        quality+cookability pair falls through to the content title, and then recipe_id as a
+        pure deterministic last resort. Lower tuple is better.
+        """
+        return (-self.fused_score, -self.cookability, self.title, self.recipe_id)
+
+
+def _cookability(sig: PreparedRecipeSignal) -> float:
+    """Doability score from the per-item feature vector (prep speed, ease, finish, pantry)."""
+    feat = sig.feature_vector
+    if len(feat) < 7:
+        return 0.0
+    prep_speed, ease_score, step_compactness = feat[4], feat[5], feat[6]
+    finish_rate, pantry_overlap = feat[2], feat[3]
+    return (
+        0.40 * prep_speed
+        + 0.30 * ease_score
+        + 0.15 * step_compactness
+        + 0.10 * finish_rate
+        + 0.05 * pantry_overlap
+    )
+
+
+def _channel_dish_leaders(
+    signals: Sequence[PreparedRecipeSignal],
+) -> dict[tuple[str, str], float]:
+    """Collapse same-dish recall copies to one raw score per (channel, dish).
+
+    Picking the max raw score per dish keeps a duplicate hit from inventing an extra rank
+    position in that channel, so it cannot shift the calibrated score of any other dish.
+    """
+    leaders: dict[tuple[str, str], float] = {}
+    for sig in signals:
+        key = (sig.recall_channel, sig.dish_key or sig.recipe_id)
+        current = leaders.get(key)
+        if current is None or sig.channel_raw_score > current:
+            leaders[key] = sig.channel_raw_score
+    return leaders
 
 
 def calibrate_channel_scores(
     signals: Sequence[PreparedRecipeSignal],
     channel_weights: Mapping[str, float],
 ) -> tuple[dict[str, float], tuple[ChannelCalibrationStats, ...]]:
-    """Normalize heterogeneous recall channel scores into [0, 1] per channel.
+    """Normalize heterogeneous recall channel scores into [0, 1] per dish per channel.
 
     Prevents a high-magnitude channel (e.g. raw trending score 0..100000) from dominating
     probabilistic channels (e.g. collaborative score 0..1). Uses rank-blended min-max
-    scaling for multi-item channels and smooth bounded logistic mapping for singleton channels.
-    """
-    grouped: dict[str, list[PreparedRecipeSignal]] = {}
-    for sig in signals:
-        grouped.setdefault(sig.recall_channel, []).append(sig)
+    scaling for multi-dish channels and smooth bounded logistic mapping for singleton channels.
 
-    calibrated: dict[str, float] = {}
+    Calibration is performed on a **deduplicated dish set**: repeated recall copies of the
+    same dish contribute one point, so duplicate hits do not distort the ranking of other
+    dishes in the same channel. The resulting score is shared by all copies of that dish.
+    """
+    dish_leaders = _channel_dish_leaders(signals)
+    grouped: dict[str, list[tuple[str, float]]] = {}
+    for (channel, dish_key), raw_val in dish_leaders.items():
+        grouped.setdefault(channel, []).append((dish_key, raw_val))
+
+    calibrated_by_dish: dict[tuple[str, str], float] = {}
     stats: list[ChannelCalibrationStats] = []
     for channel in sorted(grouped.keys()):
         items = grouped[channel]
-        raw_vals = [item.channel_raw_score for item in items]
+        raw_vals = [raw for _dish, raw in items]
         lo = min(raw_vals)
         hi = max(raw_vals)
         span = hi - lo
@@ -70,22 +121,22 @@ def calibrate_channel_scores(
                 signed_log = math.copysign(math.log1p(abs(val)), val)
                 sigmoid = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, signed_log / 4.0))))
                 norm_score = 0.20 + 0.70 * sigmoid
-            calibrated[items[0].recipe_id] = norm_score
+            calibrated_by_dish[(channel, items[0][0])] = norm_score
         elif span <= 1e-12:
-            for item in items:
-                calibrated[item.recipe_id] = 0.55
+            for dish_key, _raw in items:
+                calibrated_by_dish[(channel, dish_key)] = 0.55
         else:
-            sorted_ids = [
-                x.recipe_id
-                for x in sorted(items, key=lambda s: (s.channel_raw_score, s.recipe_id))
+            sorted_dishes = [
+                x
+                for x in sorted(items, key=lambda pair: (pair[1], pair[0]))
             ]
-            rank_pos = {rid: idx for idx, rid in enumerate(sorted_ids)}
+            rank_pos = {dish_key: idx for idx, (dish_key, _raw) in enumerate(sorted_dishes)}
             denom = max(1, len(items) - 1)
-            for item in items:
-                minmax = (item.channel_raw_score - lo) / span
-                percentile = rank_pos[item.recipe_id] / denom
+            for dish_key, raw_val in items:
+                minmax = (raw_val - lo) / span
+                percentile = rank_pos[dish_key] / denom
                 # Blend value distance and rank percentile to stay robust against single outliers
-                calibrated[item.recipe_id] = 0.60 * minmax + 0.40 * percentile
+                calibrated_by_dish[(channel, dish_key)] = 0.60 * minmax + 0.40 * percentile
 
         stats.append(
             ChannelCalibrationStats(
@@ -96,7 +147,40 @@ def calibrate_channel_scores(
                 channel_weight=ch_weight,
             )
         )
+
+    calibrated: dict[str, float] = {}
+    for sig in signals:
+        calibrated[sig.recipe_id] = calibrated_by_dish[
+            (sig.recall_channel, sig.dish_key or sig.recipe_id)
+        ]
     return calibrated, tuple(stats)
+
+
+def _dish_level_suppressed(
+    batch: SignalBatch,
+    fatigue_batch: FatigueBatchResult,
+) -> set[str]:
+    """Propagate a safety suppression to the whole dish and return every dropped copy id.
+
+    If any recall copy of a dish is hard-blocked or suppressed, the dish itself is unsafe,
+    so every copy of it is dropped. This also guarantees dish-level safety is not bypassed by
+    nominating a cleaner-looking duplicate.
+    """
+    suppressed_dishes: set[str] = set()
+    for sig in batch.signals:
+        dec = fatigue_batch.decision_by_id.get(sig.recipe_id)
+        if dec is not None and (dec.final_action == "SUPPRESS" or dec.hard_blocked):
+            suppressed_dishes.add(sig.dish_key or sig.recipe_id)
+
+    dropped_ids: set[str] = set()
+    for sig in batch.signals:
+        dec = fatigue_batch.decision_by_id.get(sig.recipe_id)
+        dish = sig.dish_key or sig.recipe_id
+        if dish in suppressed_dishes or (
+            dec is not None and (dec.final_action == "SUPPRESS" or dec.hard_blocked)
+        ):
+            dropped_ids.add(sig.recipe_id)
+    return dropped_ids
 
 
 def fuse_candidate_scores(
@@ -107,15 +191,11 @@ def fuse_candidate_scores(
     edition: SeasonalEdition,
 ) -> tuple[list[_ScoredCandidate], list[str], tuple[ChannelCalibrationStats, ...]]:
     """Combine calibrated channel score, cook intent, seasonal freshness, and fatigue penalty."""
-    eligible_signals: list[PreparedRecipeSignal] = []
-    suppressed_ids: list[str] = []
+    dropped_ids = _dish_level_suppressed(batch, fatigue_batch)
 
-    for sig in batch.signals:
-        f_dec = fatigue_batch.decision_by_id.get(sig.recipe_id)
-        if f_dec is not None and (f_dec.final_action == "SUPPRESS" or f_dec.hard_blocked):
-            suppressed_ids.append(sig.recipe_id)
-            continue
-        eligible_signals.append(sig)
+
+    eligible_signals = [sig for sig in batch.signals if sig.recipe_id not in dropped_ids]
+    suppressed_ids = [sig.recipe_id for sig in batch.signals if sig.recipe_id in dropped_ids]
 
     calibrated_map, channel_stats = calibrate_channel_scores(
         eligible_signals,
@@ -153,11 +233,31 @@ def fuse_candidate_scores(
                 fused_score=fused,
                 abstained=intent.abstained,
                 fatigue_rule=fatigue.conflict_trace.winning_rule,
+                dish_key=sig.dish_key or sig.recipe_id,
+                cookability=_cookability(sig),
             )
         )
 
     candidates.sort(key=lambda c: (1 if c.abstained else 0, -c.fused_score, c.recipe_id))
     return candidates, suppressed_ids, channel_stats
+
+
+def _select_dish_representatives(
+    candidates: Sequence[_ScoredCandidate],
+) -> tuple[list[_ScoredCandidate], dict[str, list[_ScoredCandidate]]]:
+    """Pick exactly one kept copy per dish: best fusion quality, then best cookability."""
+    by_dish: dict[str, list[_ScoredCandidate]] = {}
+    for cand in candidates:
+        by_dish.setdefault(cand.dish_key, []).append(cand)
+
+    representatives: list[_ScoredCandidate] = []
+    for dish_key, members in by_dish.items():
+        ordered = sorted(members, key=lambda c: c.seat_quality_key)
+        representatives.append(ordered[0])
+
+    # Preserve the global score order for the scheduler; dish identity resolved above.
+    representatives.sort(key=lambda c: (1 if c.abstained else 0, -c.fused_score, c.recipe_id))
+    return representatives, by_dish
 
 
 def _distance_since_cuisine(placed_cuisines: Sequence[str], cuisine: str) -> int | None:
@@ -175,7 +275,12 @@ def schedule_cuisine_gap_menu(
     edition: SeasonalEdition,
     quota_plan: QuotaAllocationPlan,
 ) -> RankedMenuResult:
-    """Rerank eligible recipes honoring cuisine min-gap sliding window and conserved quotas."""
+    """Rerank eligible recipes honoring cuisine min-gap sliding window and conserved quotas.
+
+    One dish occupies exactly one slot: recall copies of the same dish are evaluated once
+    (their kept copy is chosen by fusion performance and doability), and every merged source
+    is written into the audit reconciliation list.
+    """
     candidates, suppressed_ids, channel_stats = fuse_candidate_scores(
         batch=batch,
         intent_batch=intent_batch,
@@ -184,9 +289,11 @@ def schedule_cuisine_gap_menu(
         edition=edition,
     )
 
-    target_size = min(quota_plan.total_slots, len(candidates))
+    representatives, by_dish = _select_dish_representatives(candidates)
+
+    target_size = min(quota_plan.total_slots, len(representatives))
     min_gap = max(0, int(edition.cuisine_min_gap))
-    remaining_pool = list(candidates)
+    remaining_pool = list(representatives)
     placed_items: list[RankedMenuItem] = []
     placed_cuisines: list[str] = []
     served_counts: dict[str, int] = {}
@@ -283,10 +390,44 @@ def schedule_cuisine_gap_menu(
                 quota_matched=quota_matched,
                 gap_relaxed=gap_relaxed,
                 fatigue_rule=chosen.fatigue_rule,
+                dish_key=chosen.dish_key,
+                cookability=chosen.cookability,
             )
         )
 
+    placed_ids = {item.recipe_id for item in placed_items}
     overflow_ids = tuple(c.recipe_id for c in remaining_pool)
+
+    # Reconcile every merged recall copy into an explicit audit record.
+    dish_merges: list[DishSeatMergeRecord] = []
+    merged_variant_ids: set[str] = set()
+    for dish_key, members in by_dish.items():
+        if len(members) < 2:
+            continue
+        ordered = sorted(members, key=lambda c: c.seat_quality_key)
+        representative, extras = ordered[0], ordered[1:]
+        merged_sources = [c.recipe_id for c in extras]
+        merged_variant_ids.update(merged_sources)
+        placed = representative.recipe_id in placed_ids
+        keep_reason = (
+            "highest_fused_score"
+            if representative.fused_score > max(c.fused_score for c in extras)
+            else "tie_broken_by_cookability_then_content"
+        )
+        dish_merges.append(
+            DishSeatMergeRecord(
+                dish_key=dish_key,
+                canonical_title=representative.title,
+                keep_recipe_id=representative.recipe_id,
+                keep_reason=keep_reason,
+                merged_source_ids=tuple(merged_sources),
+                merged_source_titles=tuple(c.title for c in extras),
+                merged_source_channels=tuple(c.recall_channel for c in extras),
+                representative_placed=placed,
+            )
+        )
+    dish_merges.sort(key=lambda r: r.dish_key)
+
     return RankedMenuResult(
         request_id=batch.request_id,
         edition_id=edition.edition_id,
@@ -295,10 +436,12 @@ def schedule_cuisine_gap_menu(
         target_menu_size=quota_plan.total_slots,
         cuisine_min_gap=min_gap,
         items=tuple(placed_items),
-        dropped_suppressed_ids=tuple(suppressed_ids),
+        dropped_suppressed_ids=tuple(sorted(suppressed_ids)),
         dropped_overflow_ids=overflow_ids,
         channel_stats=channel_stats,
         planned_quotas=dict(quota_plan.allocations),
         served_cuisine_counts=served_counts,
         relaxations=tuple(relaxations),
+        dish_merges=tuple(dish_merges),
+        merged_variant_ids=tuple(sorted(merged_variant_ids)),
     )

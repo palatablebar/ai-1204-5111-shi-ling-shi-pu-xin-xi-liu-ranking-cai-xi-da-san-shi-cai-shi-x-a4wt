@@ -5,6 +5,39 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+# Same-dish identity thresholds, published as part of the M1 public contract so that the
+# reranker and the audit ledger can explain the 漏并/误并 trade-off without importing M1
+# internal engine files. See ``recipe_signal_prep/dish_identity.py`` for semantics.
+DISH_TITLE_EDIT_MATCH = 0.80
+DISH_TITLE_NEAR_IDENTICAL_EDIT = 0.97
+DISH_TITLE_CONTAINMENT_MATCH = 0.999
+DISH_TITLE_LENGTH_RATIO_MATCH = 0.64
+DISH_INGREDIENT_CONTAINMENT_EDIT_MATCH = 0.80
+DISH_INGREDIENT_CONTAINMENT_SUPERSTRING_MATCH = 0.85
+DISH_INGREDIENT_ONE_CHAR_CONTAINMENT_MATCH = 0.60
+DISH_INGREDIENT_JACCARD_MATCH = 0.85
+DISH_INGREDIENT_ONLY_JACCARD_MATCH = 0.85
+DISH_EXACT_TITLE_INGREDIENT_CONFLICT = 0.25
+
+DISH_IDENTITY_POLICY = {
+    "title_edit_match": DISH_TITLE_EDIT_MATCH,
+    "title_near_identical_edit": DISH_TITLE_NEAR_IDENTICAL_EDIT,
+    "title_containment_match": DISH_TITLE_CONTAINMENT_MATCH,
+    "title_length_ratio_match": DISH_TITLE_LENGTH_RATIO_MATCH,
+    "ingredient_containment_edit_match": DISH_INGREDIENT_CONTAINMENT_EDIT_MATCH,
+    "ingredient_containment_superstring_match": DISH_INGREDIENT_CONTAINMENT_SUPERSTRING_MATCH,
+    "ingredient_one_char_containment_match": DISH_INGREDIENT_ONE_CHAR_CONTAINMENT_MATCH,
+    "ingredient_jaccard_match": DISH_INGREDIENT_JACCARD_MATCH,
+    "ingredient_only_jaccard_match": DISH_INGREDIENT_ONLY_JACCARD_MATCH,
+    "exact_title_ingredient_conflict": DISH_EXACT_TITLE_INGREDIENT_CONFLICT,
+    "primary_ingredient_alone_sufficient": False,
+    "numbered_title_treated_as_distinct": True,
+    "rationale": (
+        "require combined title+ingredient evidence; bias to under-merge (漏并 tolerated) "
+        "over over-merge (误并 forbidden) when primary ingredient alone is insufficient"
+    ),
+}
+
 
 @dataclass(frozen=True)
 class IngredientSignal:
@@ -91,6 +124,9 @@ class PreparedRecipeSignal:
     ing_valid_mask: tuple[int, ...]
     sanitized_flags: tuple[str, ...] = field(default_factory=tuple)
     degraded: bool = False
+    # Same-dish identity: every recall variant of one dish shares this key.
+    dish_key: str = ""
+    dish_title_key: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -105,8 +141,55 @@ class PreparedRecipeSignal:
             "step_count": self.step_count,
             "feature_vector": [round(x, 8) for x in self.feature_vector],
             "valid_ingredient_slots": sum(self.ing_valid_mask),
+            "dish_key": self.dish_key,
+            "dish_title_key": self.dish_title_key,
             "sanitized_flags": list(self.sanitized_flags),
             "degraded": self.degraded,
+        }
+
+
+@dataclass(frozen=True)
+class DishMergeRecord:
+    """Audit record for one same-dish recall cluster folded into a single represent dish."""
+
+    dish_key: str
+    canonical_title: str
+    keep_recipe_id: str
+    member_recipe_ids: tuple[str, ...]
+    member_titles: tuple[str, ...]
+    member_channels: tuple[str, ...]
+    match_reasons: tuple[str, ...]
+    keep_reason: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "dish_key": self.dish_key,
+            "canonical_title": self.canonical_title,
+            "keep_recipe_id": self.keep_recipe_id,
+            "member_recipe_ids": list(self.member_recipe_ids),
+            "member_titles": list(self.member_titles),
+            "member_channels": list(self.member_channels),
+            "match_reasons": list(self.match_reasons),
+            "keep_reason": self.keep_reason,
+        }
+
+
+@dataclass(frozen=True)
+class DishIdentityReport:
+    """Request-level same-dish reconciliation summary published to M4 and M7."""
+
+    policy: dict[str, Any]
+    label_count: int
+    dish_count: int
+    merged_clusters: tuple[DishMergeRecord, ...] = field(default_factory=tuple)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "policy": dict(self.policy),
+            "label_count": self.label_count,
+            "dish_count": self.dish_count,
+            "merged_cluster_count": len(self.merged_clusters),
+            "merged_clusters": [c.to_dict() for c in self.merged_clusters],
         }
 
 
@@ -120,6 +203,15 @@ class SignalBatch:
     duplicate_ids_dropped: tuple[str, ...] = field(default_factory=tuple)
     empty_fallback_used: bool = False
     degraded_count: int = 0
+    dish_identity: DishIdentityReport = field(
+        default_factory=lambda: DishIdentityReport(policy={}, label_count=0, dish_count=0)
+    )
+    # Recall variants folded into their kept representative; they never reach the menu.
+    merged_recipe_ids: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def dish_key_by_id(self) -> dict[str, str]:
+        return {sig.recipe_id: sig.dish_key for sig in self.signals}
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -129,5 +221,8 @@ class SignalBatch:
             "duplicate_ids_dropped": list(self.duplicate_ids_dropped),
             "empty_fallback_used": self.empty_fallback_used,
             "degraded_count": self.degraded_count,
+            "merged_recipe_ids": list(self.merged_recipe_ids),
+            "dish_identity": self.dish_identity.to_dict(),
             "signals": [s.to_dict() for s in self.signals],
         }
+

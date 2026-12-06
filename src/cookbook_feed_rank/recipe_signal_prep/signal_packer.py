@@ -5,7 +5,16 @@ from __future__ import annotations
 import math
 from typing import Any, Sequence
 
-from .contracts import IngredientSignal, PreparedRecipeSignal, RawRecipeInput, SignalBatch
+from .contracts import (
+    DISH_IDENTITY_POLICY,
+    DishIdentityReport,
+    DishMergeRecord,
+    IngredientSignal,
+    PreparedRecipeSignal,
+    RawRecipeInput,
+    SignalBatch,
+)
+from .dish_identity import DishSignature, assign_dish_clusters
 
 
 CATEGORY_PERISHABILITY: dict[str, float] = {
@@ -172,11 +181,114 @@ def clean_ingredient_list(
     )
 
 
+def _prepare_one(
+    item: RawRecipeInput,
+    rid: str,
+    flags: list[str],
+    pad_width: int,
+) -> tuple[PreparedRecipeSignal, dict[str, float]]:
+    """Sanitize one candidate into a padded signal with a strictly per-item feature vector."""
+    cleaned_ings = clean_ingredient_list(item.ingredients, flags)
+    if not cleaned_ings:
+        flags.append("ingredients:empty_fallback")
+
+    scalars = {
+        "channel_raw_score": sanitize_float(
+            item.channel_raw_score, 0.0, -1e6, 1e6, "channel_raw_score", flags
+        ),
+        "prep_minutes": sanitize_float(item.prep_minutes, 25.0, 2.0, 240.0, "prep_minutes", flags),
+        "difficulty": sanitize_float(item.difficulty, 2.0, 1.0, 5.0, "difficulty", flags),
+        "hist_save_rate": sanitize_float(
+            item.hist_save_rate, 0.25, 0.0, 1.0, "hist_save_rate", flags
+        ),
+        "hist_cook_rate": sanitize_float(
+            item.hist_cook_rate, 0.20, 0.0, 1.0, "hist_cook_rate", flags
+        ),
+        "hist_finish_rate": sanitize_float(
+            item.hist_finish_rate, 0.70, 0.0, 1.0, "hist_finish_rate", flags
+        ),
+        "pantry_overlap": sanitize_float(
+            item.pantry_overlap, 0.50, 0.0, 1.0, "pantry_overlap", flags
+        ),
+    }
+
+    zero_row = (0.0,) * INGREDIENT_EMBED_DIM
+    encoded = [_encode_single_ingredient(ing) for ing in cleaned_ings]
+    valid_len = len(encoded)
+    padded_rows = tuple(encoded + [zero_row] * (pad_width - valid_len))
+    valid_mask = tuple([1] * valid_len + [0] * (pad_width - valid_len))
+    pooled = masked_mean_pool(padded_rows, valid_mask)
+
+    step_tokens = [s.strip() for s in item.step_tokens if s.strip()]
+    step_count = len(step_tokens)
+    if step_count == 0:
+        flags.append("step_tokens:empty")
+
+    prep_speed = 1.0 / (1.0 + scalars["prep_minutes"] / 30.0)
+    ease_score = (6.0 - scalars["difficulty"]) / 5.0
+    step_compactness = 1.0 / (1.0 + step_count / 6.0) if step_count > 0 else 0.35
+
+    # Fixed 11-dim dense vector computed strictly per-item (zero cross-batch normalization leakage)
+    feature_vector = (
+        scalars["hist_save_rate"],
+        scalars["hist_cook_rate"],
+        scalars["hist_finish_rate"],
+        scalars["pantry_overlap"],
+        prep_speed,
+        ease_score,
+        step_compactness,
+        pooled[0],
+        pooled[1],
+        pooled[2],
+        pooled[3],
+    )
+
+    primary = item.primary_ingredient
+    if not primary and cleaned_ings:
+        primary = cleaned_ings[0].name
+    elif not primary:
+        primary = "通用食材"
+        flags.append("primary_ingredient:fallback")
+
+    is_degraded = len(flags) > 0
+    return (
+        PreparedRecipeSignal(
+            recipe_id=rid,
+            title=item.title or f"未命名食谱-{rid}",
+            cuisine=item.cuisine,
+            recall_channel=item.recall_channel,
+            channel_raw_score=scalars["channel_raw_score"],
+            primary_ingredient=primary,
+            editorial_seasonal_pin=item.editorial_seasonal_pin,
+            ingredients=cleaned_ings,
+            step_count=step_count,
+            feature_vector=feature_vector,
+            padded_ing_matrix=padded_rows,
+            ing_valid_mask=valid_mask,
+            sanitized_flags=tuple(flags),
+            degraded=is_degraded,
+        ),
+        scalars,
+    )
+
+
+def _dish_signature(signal: PreparedRecipeSignal) -> DishSignature:
+    return DishSignature.from_parts(
+        title=signal.title,
+        ingredient_names=[ing.name for ing in signal.ingredients],
+        primary_ingredient=signal.primary_ingredient,
+    )
+
+
 def pack_recipe_signals(
     request_id: str,
     raw_candidates: Sequence[RawRecipeInput],
 ) -> SignalBatch:
-    """Sanitize, deduplicate, and pad variable-length ingredient sequences safely."""
+    """Sanitize, deduplicate, and safely pad variable-length ingredient sequences.
+
+    Every recall variant keeps its own signal (and therefore its own scoring row), but it is
+    tagged with a shared ``dish_key`` so downstream fusion can evaluate the same dish once.
+    """
     if not raw_candidates:
         return SignalBatch(
             request_id=request_id,
@@ -185,6 +297,8 @@ def pack_recipe_signals(
             duplicate_ids_dropped=(),
             empty_fallback_used=True,
             degraded_count=0,
+            dish_identity=DishIdentityReport(policy=dict(DISH_IDENTITY_POLICY), label_count=0, dish_count=0),
+            merged_recipe_ids=(),
         )
 
     deduped: list[RawRecipeInput] = []
@@ -198,114 +312,95 @@ def pack_recipe_signals(
         seen_ids.add(rid)
         deduped.append(item)
 
-    pre_records: list[tuple[RawRecipeInput, str, tuple[IngredientSignal, ...], list[str], dict[str, float]]] = []
+    identifier_by_index: list[str] = [
+        item.recipe_id or f"anon-recipe-{idx + 1}" for idx, item in enumerate(deduped)
+    ]
     max_ing_len = 0
-    for idx, item in enumerate(deduped):
+    for item in deduped:
         flags: list[str] = []
-        rid = item.recipe_id or f"anon-recipe-{idx + 1}"
         if not item.recipe_id:
             flags.append("recipe_id:synthesized")
-        cleaned_ings = clean_ingredient_list(item.ingredients, flags)
-        if not cleaned_ings:
-            flags.append("ingredients:empty_fallback")
-        max_ing_len = max(max_ing_len, len(cleaned_ings))
-
-        scalars = {
-            "channel_raw_score": sanitize_float(
-                item.channel_raw_score, 0.0, -1e6, 1e6, "channel_raw_score", flags
-            ),
-            "prep_minutes": sanitize_float(
-                item.prep_minutes, 25.0, 2.0, 240.0, "prep_minutes", flags
-            ),
-            "difficulty": sanitize_float(
-                item.difficulty, 2.0, 1.0, 5.0, "difficulty", flags
-            ),
-            "hist_save_rate": sanitize_float(
-                item.hist_save_rate, 0.25, 0.0, 1.0, "hist_save_rate", flags
-            ),
-            "hist_cook_rate": sanitize_float(
-                item.hist_cook_rate, 0.20, 0.0, 1.0, "hist_cook_rate", flags
-            ),
-            "hist_finish_rate": sanitize_float(
-                item.hist_finish_rate, 0.70, 0.0, 1.0, "hist_finish_rate", flags
-            ),
-            "pantry_overlap": sanitize_float(
-                item.pantry_overlap, 0.50, 0.0, 1.0, "pantry_overlap", flags
-            ),
-        }
-        pre_records.append((item, rid, cleaned_ings, flags, scalars))
+        max_ing_len = max(max_ing_len, len(clean_ingredient_list(item.ingredients, flags)))
 
     pad_width = max(1, max_ing_len)
-    zero_row = (0.0,) * INGREDIENT_EMBED_DIM
     signals: list[PreparedRecipeSignal] = []
     degraded_count = 0
 
-    for item, rid, cleaned_ings, flags, scalars in pre_records:
-        encoded = [_encode_single_ingredient(ing) for ing in cleaned_ings]
-        valid_len = len(encoded)
-        padded_rows = tuple(encoded + [zero_row] * (pad_width - valid_len))
-        valid_mask = tuple([1] * valid_len + [0] * (pad_width - valid_len))
-        pooled = masked_mean_pool(padded_rows, valid_mask)
-
-        step_tokens = [s.strip() for s in item.step_tokens if s.strip()]
-        step_count = len(step_tokens)
-        if step_count == 0:
-            flags.append("step_tokens:empty")
-
-        prep_speed = 1.0 / (1.0 + scalars["prep_minutes"] / 30.0)
-        ease_score = (6.0 - scalars["difficulty"]) / 5.0
-        step_compactness = 1.0 / (1.0 + step_count / 6.0) if step_count > 0 else 0.35
-
-        # Fixed 11-dim dense vector computed strictly per-item (zero cross-batch normalization leakage)
-        feature_vector = (
-            scalars["hist_save_rate"],
-            scalars["hist_cook_rate"],
-            scalars["hist_finish_rate"],
-            scalars["pantry_overlap"],
-            prep_speed,
-            ease_score,
-            step_compactness,
-            pooled[0],
-            pooled[1],
-            pooled[2],
-            pooled[3],
-        )
-
-        primary = item.primary_ingredient
-        if not primary and cleaned_ings:
-            primary = cleaned_ings[0].name
-        elif not primary:
-            primary = "通用食材"
-            flags.append("primary_ingredient:fallback")
-
-        is_degraded = len(flags) > 0
-        if is_degraded:
+    for idx, item in enumerate(deduped):
+        flags: list[str] = []
+        rid = identifier_by_index[idx]
+        if not item.recipe_id:
+            flags.append("recipe_id:synthesized")
+        signal, _scalars = _prepare_one(item, rid, flags, pad_width)
+        if signal.degraded:
             degraded_count += 1
+        signals.append(signal)
 
-        signals.append(
-            PreparedRecipeSignal(
-                recipe_id=rid,
-                title=item.title or f"未命名食谱-{rid}",
-                cuisine=item.cuisine,
-                recall_channel=item.recall_channel,
-                channel_raw_score=scalars["channel_raw_score"],
-                primary_ingredient=primary,
-                editorial_seasonal_pin=item.editorial_seasonal_pin,
-                ingredients=cleaned_ings,
-                step_count=step_count,
-                feature_vector=feature_vector,
-                padded_ing_matrix=padded_rows,
-                ing_valid_mask=valid_mask,
-                sanitized_flags=tuple(flags),
-                degraded=is_degraded,
-            )
+    # Conservative same-dish clustering across recall channels (exact recipe_id duplicates
+    # were already folded above; this catches re-numbered copies of one dish).
+    signatures = [_dish_signature(sig) for sig in signals]
+    dish_key_by_recipe, clusters = assign_dish_clusters(
+        [(sig.recipe_id, sig.title, signatures[idx]) for idx, sig in enumerate(signals)]
+    )
+
+    def _replace(sig: PreparedRecipeSignal, title_key: str) -> PreparedRecipeSignal:
+        return PreparedRecipeSignal(
+            recipe_id=sig.recipe_id,
+            title=sig.title,
+            cuisine=sig.cuisine,
+            recall_channel=sig.recall_channel,
+            channel_raw_score=sig.channel_raw_score,
+            primary_ingredient=sig.primary_ingredient,
+            editorial_seasonal_pin=sig.editorial_seasonal_pin,
+            ingredients=sig.ingredients,
+            step_count=sig.step_count,
+            feature_vector=sig.feature_vector,
+            padded_ing_matrix=sig.padded_ing_matrix,
+            ing_valid_mask=sig.ing_valid_mask,
+            sanitized_flags=sig.sanitized_flags,
+            degraded=sig.degraded,
+            dish_key=dish_key_by_recipe.get(sig.recipe_id, sig.recipe_id),
+            dish_title_key=title_key,
         )
+
+    channel_by_id = {sig.recipe_id: sig.recall_channel for sig in signals}
+    tagged_signals = tuple(
+        _replace(sig, signatures[idx].normalized_title) for idx, sig in enumerate(signals)
+    )
+    merged_recipe_ids = tuple(
+        sorted(
+            rider
+            for cluster in clusters
+            if len(cluster.member_recipe_ids) > 1
+            for rider in cluster.member_recipe_ids
+        )
+    )
 
     return SignalBatch(
         request_id=request_id,
-        signals=tuple(signals),
+        signals=tagged_signals,
         max_ingredient_len=max_ing_len,
         duplicate_ids_dropped=tuple(dropped_dups),
         empty_fallback_used=False,
         degraded_count=degraded_count,
+        dish_identity=DishIdentityReport(
+            policy=dict(DISH_IDENTITY_POLICY),
+            label_count=len(tagged_signals),
+            dish_count=len(clusters),
+            merged_clusters=tuple(
+                DishMergeRecord(
+                    dish_key=c.dish_key,
+                    canonical_title=c.canonical_title,
+                    keep_recipe_id="",  # representative chosen downstream by fusion quality
+                    member_recipe_ids=c.member_recipe_ids,
+                    member_titles=c.member_titles,
+                    member_channels=tuple(channel_by_id.get(rid, "") for rid in c.member_recipe_ids),
+                    match_reasons=c.match_reasons,
+                    keep_reason="pending_quality_selection",
+                )
+                for c in clusters
+                if len(c.member_recipe_ids) > 1
+            ),
+        ),
+        merged_recipe_ids=merged_recipe_ids,
     )

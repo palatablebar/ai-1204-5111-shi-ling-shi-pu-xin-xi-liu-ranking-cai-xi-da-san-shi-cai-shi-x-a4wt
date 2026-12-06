@@ -7,6 +7,7 @@ import math
 from datetime import datetime, timezone
 
 from cookbook_feed_rank.cuisine_gap_reranker.contracts import RankedMenuResult
+from cookbook_feed_rank.recipe_signal_prep.contracts import SignalBatch
 
 from .contracts import InvariantCheckOutcome, MenuAuditRecord, PipelineAuditInputs
 
@@ -41,6 +42,43 @@ def count_strict_gap_breaches(menu: RankedMenuResult) -> int:
             breaches += 1
         seen_cuisines.append(item.cuisine)
     return breaches
+
+
+def count_dish_seat_collisions(menu: RankedMenuResult) -> int:
+    """Count menu slots occupied by the same dish more than once (one dish must seat once)."""
+    seen_dish_keys: set[str] = set()
+    collisions = 0
+    for item in menu.items:
+        dish_key = item.dish_key or item.recipe_id
+        if dish_key in seen_dish_keys:
+            collisions += 1
+        seen_dish_keys.add(dish_key)
+    return collisions
+
+
+def count_unreconciled_merged_sources(
+    menu: RankedMenuResult,
+    signal_batch: SignalBatch | None,
+) -> tuple[int, int]:
+    """Return (unreconciled copies, merged-but-restored seats).
+
+    Every recall copy that M1 folded into a dish must be accounted for by one of:
+    * the kept representative seat,
+    * the M4 merge reconciliation list, or
+    * an explicit safety suppression (the whole dish was hard-blocked / suppressed).
+
+    No folded copy may reappear as its own menu seat.
+    """
+    if signal_batch is None:
+        return 0, 0
+    merged_variants = set(signal_batch.merged_recipe_ids)
+    reconciled = set(menu.merged_variant_ids) | set(menu.dropped_suppressed_ids)
+    kept = {m.keep_recipe_id for m in menu.dish_merges}
+    unreconciled = merged_variants - reconciled - kept
+    # A folded copy that is still served on its own seat is a leak.
+    served_ids = {item.recipe_id for item in menu.items}
+    restored = (merged_variants - kept) & served_ids
+    return len(unreconciled), len(restored)
 
 
 def verify_pipeline_invariants(inputs: PipelineAuditInputs) -> MenuAuditRecord:
@@ -185,6 +223,50 @@ def verify_pipeline_invariants(inputs: PipelineAuditInputs) -> MenuAuditRecord:
         )
     )
 
+    # 7. Same-dish single seat check (one dish may occupy exactly one slot)
+    dish_collisions = count_dish_seat_collisions(menu)
+    distinct_dishes = len({item.dish_key or item.recipe_id for item in menu.items})
+    dish_seat_ok = dish_collisions == 0
+    checks.append(
+        InvariantCheckOutcome(
+            code="dish_single_seat",
+            passed=dish_seat_ok,
+            detail=(
+                f"{distinct_dishes} distinct dishes across {len(menu.items)} slots, no duplicate dish seat"
+                if dish_seat_ok
+                else f"found {dish_collisions} menu slots repeating an already-seated dish"
+            ),
+            observed_value=dish_collisions,
+            expected_value=0,
+        )
+    )
+
+    # 8. Merged-source reconciliation check (every folded recall copy is accounted for)
+    merge_records_incomplete = [
+        m.dish_key
+        for m in menu.dish_merges
+        if not m.keep_recipe_id or not m.merged_source_ids
+    ]
+    unreconciled, restored = count_unreconciled_merged_sources(menu, inputs.signal_batch)
+    merge_ok = unreconciled == 0 and restored == 0 and not merge_records_incomplete
+    checks.append(
+        InvariantCheckOutcome(
+            code="dish_merge_reconciliation",
+            passed=merge_ok,
+            detail=(
+                f"{len(menu.dish_merges)} dish clusters merged, "
+                f"{len(menu.merged_variant_ids)} source copies reconciled into audit"
+                if merge_ok
+                else (
+                    f"unreconciled merged copies={unreconciled}, restored-as-seat={restored}, "
+                    f"incomplete_records={merge_records_incomplete}"
+                )
+            ),
+            observed_value=unreconciled + restored + len(merge_records_incomplete),
+            expected_value=0,
+        )
+    )
+
     overall_passed = all(c.passed for c in checks)
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     fingerprint = hashlib.sha256(
@@ -212,4 +294,7 @@ def verify_pipeline_invariants(inputs: PipelineAuditInputs) -> MenuAuditRecord:
         checks=tuple(checks),
         report_path="",
         recorded_at=now_iso,
+        distinct_dishes_served=distinct_dishes,
+        dish_seat_merges=len(menu.dish_merges),
+        merged_source_ids=tuple(menu.merged_variant_ids),
     )

@@ -49,6 +49,36 @@ class GapRelaxationEvent:
 
 
 @dataclass(frozen=True)
+class DishSeatMergeRecord:
+    """Audit reconciliation of recall copies collapsed into one dish seat.
+
+    One dish may only occupy one menu slot; every discarded recall copy is listed here so
+    operations can reconcile which sources were merged and why one copy was kept.
+    """
+
+    dish_key: str
+    canonical_title: str
+    keep_recipe_id: str
+    keep_reason: str
+    merged_source_ids: tuple[str, ...]
+    merged_source_titles: tuple[str, ...]
+    merged_source_channels: tuple[str, ...]
+    representative_placed: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "dish_key": self.dish_key,
+            "canonical_title": self.canonical_title,
+            "keep_recipe_id": self.keep_recipe_id,
+            "keep_reason": self.keep_reason,
+            "merged_source_ids": list(self.merged_source_ids),
+            "merged_source_titles": list(self.merged_source_titles),
+            "merged_source_channels": list(self.merged_source_channels),
+            "representative_placed": self.representative_placed,
+        }
+
+
+@dataclass(frozen=True)
 class RankedMenuItem:
     """Final placed recipe entry in the reranked household dinner menu."""
 
@@ -68,6 +98,8 @@ class RankedMenuItem:
     quota_matched: bool
     gap_relaxed: bool
     fatigue_rule: str
+    dish_key: str = ""
+    cookability: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -87,6 +119,8 @@ class RankedMenuItem:
             "quota_matched": self.quota_matched,
             "gap_relaxed": self.gap_relaxed,
             "fatigue_rule": self.fatigue_rule,
+            "dish_key": self.dish_key,
+            "cookability": round(self.cookability, 6),
         }
 
 
@@ -107,6 +141,8 @@ class RankedMenuResult:
     planned_quotas: dict[str, int] = field(default_factory=dict)
     served_cuisine_counts: dict[str, int] = field(default_factory=dict)
     relaxations: tuple[GapRelaxationEvent, ...] = field(default_factory=tuple)
+    dish_merges: tuple[DishSeatMergeRecord, ...] = field(default_factory=tuple)
+    merged_variant_ids: tuple[str, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -124,4 +160,11 @@ class RankedMenuResult:
             "planned_quotas": dict(self.planned_quotas),
             "served_cuisine_counts": dict(self.served_cuisine_counts),
             "relaxations": [r.to_dict() for r in self.relaxations],
+            "dish_merges": [m.to_dict() for m in self.dish_merges],
+            "merged_variant_ids": list(self.merged_variant_ids),
+            "dish_seat_counts": {
+                "distinct_dishes": len({item.dish_key for item in self.items}),
+                "served_items": len(self.items),
+            },
         }
+

@@ -2,6 +2,7 @@
 
 from .contracts import (
     ChannelCalibrationStats,
+    DishSeatMergeRecord,
     GapRelaxationEvent,
     RankedMenuItem,
     RankedMenuResult,
@@ -11,6 +12,7 @@ from .service import CuisineGapRerankerService
 __all__ = [
     "ChannelCalibrationStats",
     "CuisineGapRerankerService",
+    "DishSeatMergeRecord",
     "GapRelaxationEvent",
     "RankedMenuItem",
     "RankedMenuResult",

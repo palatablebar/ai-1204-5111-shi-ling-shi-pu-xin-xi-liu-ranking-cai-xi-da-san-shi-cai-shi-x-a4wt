@@ -126,12 +126,23 @@ class MenuWalStore:
                     served_count INTEGER NOT NULL,
                     gap_violations INTEGER NOT NULL,
                     quota_drift INTEGER NOT NULL,
+                    dish_seat_merges INTEGER NOT NULL DEFAULT 0,
                     report_path TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
                     recorded_at TEXT NOT NULL
                 )
                 """
             )
+            columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(kitchen_audit_ledger);").fetchall()
+            }
+            if "dish_seat_merges" not in columns:
+                # Lightweight forward migration for ledgers created before same-dish seats.
+                conn.execute(
+                    "ALTER TABLE kitchen_audit_ledger "
+                    "ADD COLUMN dish_seat_merges INTEGER NOT NULL DEFAULT 0"
+                )
 
     def fetch_journal_mode(self) -> str:
         conn = self._connect()
@@ -304,9 +315,9 @@ class MenuWalStore:
                 """
                 INSERT OR REPLACE INTO kitchen_audit_ledger (
                     audit_id, request_id, household_id, edition_id, policy_version,
-                    passed, served_count, gap_violations, quota_drift,
+                    passed, served_count, gap_violations, quota_drift, dish_seat_merges,
                     report_path, payload_json, recorded_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(entry["audit_id"]),
@@ -318,6 +329,7 @@ class MenuWalStore:
                     int(entry["served_count"]),
                     int(entry["gap_violations"]),
                     int(entry["quota_drift"]),
+                    int(entry.get("dish_seat_merges", 0)),
                     str(entry.get("report_path", "")),
                     json.dumps(entry, ensure_ascii=False, sort_keys=True),
                     str(entry.get("recorded_at") or utc_now_iso()),
@@ -330,7 +342,8 @@ class MenuWalStore:
             rows = conn.execute(
                 """
                 SELECT audit_id, request_id, household_id, edition_id, policy_version,
-                       passed, served_count, gap_violations, quota_drift, report_path, recorded_at
+                       passed, served_count, gap_violations, quota_drift, dish_seat_merges,
+                       report_path, recorded_at
                 FROM kitchen_audit_ledger
                 ORDER BY recorded_at DESC, audit_id DESC
                 LIMIT ?

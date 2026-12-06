@@ -1,6 +1,9 @@
 """M1: Recipe signal ingestion, variable-length batch packing, and safe dirty-input fallback."""
 
 from .contracts import (
+    DISH_IDENTITY_POLICY,
+    DishIdentityReport,
+    DishMergeRecord,
     IngredientSignal,
     PreparedRecipeSignal,
     RawRecipeInput,
@@ -9,6 +12,9 @@ from .contracts import (
 from .service import RecipeSignalPrepService
 
 __all__ = [
+    "DISH_IDENTITY_POLICY",
+    "DishIdentityReport",
+    "DishMergeRecord",
     "IngredientSignal",
     "PreparedRecipeSignal",
     "RawRecipeInput",

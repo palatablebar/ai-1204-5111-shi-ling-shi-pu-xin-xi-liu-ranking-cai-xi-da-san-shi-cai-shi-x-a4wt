@@ -33,6 +33,21 @@ class KitchenRankAuditService:
             "edition": inputs.edition.to_dict(),
             "quota_plan": inputs.quota_plan.to_dict(),
             "calibration_metrics": inputs.intent_batch.metrics.to_dict(),
+            "signal_summary": (
+                {
+                    "candidate_count": len(inputs.signal_batch.signals),
+                    "distinct_dish_count": inputs.signal_batch.dish_identity.dish_count,
+                    "duplicate_ids_dropped": list(inputs.signal_batch.duplicate_ids_dropped),
+                    "allowed_same_dish_sources": list(inputs.signal_batch.merged_recipe_ids),
+                }
+                if inputs.signal_batch is not None
+                else {}
+            ),
+            "dish_identity": (
+                inputs.signal_batch.dish_identity.to_dict()
+                if inputs.signal_batch is not None
+                else {}
+            ),
             "ranked_menu": inputs.ranked_menu.to_dict(),
             "fatigue_summary": {
                 "suppressed_count": inputs.fatigue_batch.suppressed_count,
